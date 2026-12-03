@@ -67,7 +67,7 @@ index \code{cp}, and ordered facet label \code{lab}.
 }
 \description{
 Summarize draw-wise log-probability differences over the two segments
-neighboring each changepoint, as in Chapter 4 of the dissertation.
+neighboring each changepoint.
 }
 \details{
 For each retained draw, this function computes
