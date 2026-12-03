@@ -5,8 +5,7 @@
 #   options(bcmlr.rebuild_djia = TRUE)
 #   source("data-raw/DJIA.R")
 #   options(bcmlr.rebuild_djia = NULL)
-# The reconstruction follows the original Simulations_RealApp/DJIA_network.R
-# and https://github.com/allenkei/CPDstergm_demo/blob/main/experiment_real.R.
+# The reconstruction follows https://github.com/allenkei/CPDstergm_demo/blob/main/experiment_real.R.
 # R/DJIA.R supplies the dataset documentation; R/DJIA.R and data-raw/DJIA.R are different.
 
 local({
