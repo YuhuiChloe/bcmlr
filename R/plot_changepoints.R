@@ -199,14 +199,13 @@ plot_netstats_cp_cis <- function(S, dates, kappa,
 }
 
 
-#' Plot changepoints using the dissertation's argument order
+#' Plot observed series with changepoint estimates and credible intervals
 #'
 #' A thin wrapper around [plot_netstats_cp_cis()] that accepts the posterior
 #' draws as its first argument. All computations and plotting settings are
 #' delegated to that function.
 #' @inheritParams plot_netstats_cp_cis
-#' @param X Alias for S used in the bcmlr dissertation example. Supply only
-#'   one of X and S.
+#' @param X Alias for S containing the observed series. Supply only one of X and S.
 #' @param ... Other arguments passed to [plot_netstats_cp_cis()], including
 #'   `other_cps`, `kappa_mode`, and `stat_names`.
 #' @returns The ggplot or patchwork object returned by [plot_netstats_cp_cis()].
