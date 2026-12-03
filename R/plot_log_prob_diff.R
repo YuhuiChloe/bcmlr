@@ -1,7 +1,7 @@
 #' Plot posterior log-probability differences between adjacent segments
 #'
 #' Summarize draw-wise log-probability differences over the two segments
-#' neighboring each changepoint, as in Chapter 4 of the dissertation.
+#' neighboring each changepoint.
 #'
 #' @param P Posterior class-probability draws from a full-series conditional
 #'   bcmlr fit. For multiple changepoints, a numeric array with dimensions
