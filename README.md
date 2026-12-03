@@ -1,3 +1,10 @@
+---
+output: github_document
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
+```
+
 # bcmlr
 
 ## When did the series change, and what changed with it?
