@@ -1,10 +1,3 @@
----
-output: github_document
----
-```{r setup, include=FALSE}
-knitr::opts_chunk$set(eval = FALSE, collapse = TRUE, comment = "#>")
-```
-
 # bcmlr
 
 ## When did the series change, and what changed with it?
@@ -29,7 +22,7 @@ of changes and the covariates distinguishing neighboring segments.
 
 The package requires R 4.1.0 or later. Install it from GitHub:
 
-```{r example-01}
+``` r
 if (!requireNamespace("remotes", quietly = TRUE)) {
   install.packages("remotes")
 }
@@ -58,7 +51,7 @@ install from the public ZIP archive without a token.
 [Create a new token in your own GitHub account](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens),
 then run these commands in an interactive R session:
 
-```{r example-02}
+``` r
 if (!requireNamespace("gitcreds", quietly = TRUE)) {
   install.packages("gitcreds")
 }
@@ -77,7 +70,7 @@ Otherwise, R may continue to use that token instead of the replacement in
 the credential store. These commands show only whether the variables are
 set and then clear them for the current R session:
 
-```{r example-03}
+``` r
 nzchar(Sys.getenv(c("GITHUB_PAT", "GITHUB_TOKEN")))
 Sys.unsetenv(c("GITHUB_PAT", "GITHUB_TOKEN"))
 ```
@@ -85,7 +78,7 @@ Sys.unsetenv(c("GITHUB_PAT", "GITHUB_TOKEN"))
 `Sys.unsetenv()` does not edit startup files. After correcting any saved
 settings, restart R/RStudio and retry installation:
 
-```{r example-04}
+``` r
 remotes::install_github(
   "YuhuiChloe/bcmlr",
   dependencies = NA,
@@ -102,7 +95,7 @@ for details about credential storage and environment variables.
 This method downloads the source archive directly and avoids the GitHub API
 authentication used by `install_github()`:
 
-```{r example-05}
+``` r
 remotes::install_url(
   "https://github.com/YuhuiChloe/bcmlr/archive/refs/heads/main.zip",
   dependencies = NA,
@@ -119,7 +112,7 @@ are not changed.
 If R cannot download the archive, [download the ZIP in your browser](https://github.com/YuhuiChloe/bcmlr/archive/refs/heads/main.zip),
 then run the following and select the downloaded ZIP:
 
-```{r example-06}
+``` r
 remotes::install_local(
   file.choose(),
   dependencies = NA,
@@ -130,7 +123,7 @@ remotes::install_local(
 
 After either installation succeeds, load the package and its prepared data:
 
-```{r example-07}
+``` r
 library(bcmlr)
 data("DJIA_networks", package = "bcmlr")
 dim(DJIA_networks$net_stats)  # 158 3
@@ -154,7 +147,7 @@ The DJIA application uses 158 weekly network-statistic observations from
 negative-correlation networks on 29 stocks, labelled from January 1, 2007
 through January 4, 2010. Load the original counts and aligned dates with:
 
-```{r example-08}
+``` r
 data("DJIA_networks", package = "bcmlr")
 X <- DJIA_networks$net_stats
 date_list <- DJIA_networks$date_list
@@ -164,10 +157,10 @@ colnames(X)        # "Edges" "Triangles" "Homophily"
 length(date_list)  # 158
 ```
 
-| Component | Contents |
-| --- | --- |
+| Component   | Contents                                                               |
+|-------------|------------------------------------------------------------------------|
 | `net_stats` | A numeric 158-by-3 matrix of original counts, ordered chronologically. |
-| `date_list` | A Date vector with one weekly label per row of `net_stats`. |
+| `date_list` | A Date vector with one weekly label per row of `net_stats`.            |
 
 The columns count undirected edges, triangles, and edges joining stocks with
 the same risk-orientation label. Each network uses four consecutive weekly
@@ -193,7 +186,7 @@ Choose either a specified-count fit or automatic selection.
 Use `bcmlr()` when the number of changepoints is specified. For example,
 fit three changepoints:
 
-```{r example-09}
+``` r
 set.seed(2026)
 fixed_fit <- bcmlr::bcmlr(data = X, num_CP = 3, min_size = 10)
 date_list[fixed_fit$Kappa_mode]
@@ -207,7 +200,7 @@ indexing `date_list` maps them to the associated dates.
 Use `bcmlr_model_select()` when the number is unknown. Here, `max_num_cp = 10`
 sets the initial number fitted for selection, not the final number returned:
 
-```{r example-10}
+``` r
 set.seed(2026)
 fit <- bcmlr::bcmlr_model_select(data = X, max_num_cp = 10, min_size = 10)
 fit$num_cp
@@ -229,20 +222,20 @@ runs and plotting workflow.
 The examples above specify only the data, changepoint count or selection limit,
 and segment-length setting. These are the main options you may want to adjust:
 
-| Argument | Default | Meaning |
-| --- | --- | --- |
-| `data` | Required | Numeric observations in rows and covariates in columns. |
-| `num_CP` | Required for `bcmlr()` | Specified positive number of changepoints. |
-| `max_num_cp` | `5` | Initial count and upper limit for `bcmlr_model_select()`. |
-| `min_size` | `30` | Segment-length bound; every fitting segment must be longer than the working bound. |
-| `num_iter`, `num_warmup` | `5000`, `2500` | Total MCMC iterations and initial iterations discarded, for each fitting stage. |
-| `prior_beta` | `"Gaussian"` | Coefficient prior; `"horseshoe"` is also available. |
-| `thinning` | `1` for `bcmlr()`; `5` for selection | Observation holdout spacing, not thinning of posterior draws. |
-| `alpha_f`, `threshold` | `0.1`, `0.5` | Selection uses 90% AUC intervals by default and requires the lower bound to exceed 0.5. |
+| Argument                 | Default                              | Meaning                                                                                 |
+|--------------------------|--------------------------------------|-----------------------------------------------------------------------------------------|
+| `data`                   | Required                             | Numeric observations in rows and covariates in columns.                                 |
+| `num_CP`                 | Required for `bcmlr()`               | Specified positive number of changepoints.                                              |
+| `max_num_cp`             | `5`                                  | Initial count and upper limit for `bcmlr_model_select()`.                               |
+| `min_size`               | `30`                                 | Segment-length bound; every fitting segment must be longer than the working bound.      |
+| `num_iter`, `num_warmup` | `5000`, `2500`                       | Total MCMC iterations and initial iterations discarded, for each fitting stage.         |
+| `prior_beta`             | `"Gaussian"`                         | Coefficient prior; `"horseshoe"` is also available.                                     |
+| `thinning`               | `1` for `bcmlr()`; `5` for selection | Observation holdout spacing, not thinning of posterior draws.                           |
+| `alpha_f`, `threshold`   | `0.1`, `0.5`                         | Selection uses 90% AUC intervals by default and requires the lower bound to exceed 0.5. |
 
-With holdout spacing k > 1, the working segment bound is
+With holdout spacing k \> 1, the working segment bound is
 `round(min_size * (1 - 1/k))` on the training series. Selection requires
-k >= 2 and `min_size >= 2 * thinning`; the series must also accommodate all
+k \>= 2 and `min_size >= 2 * thinning`; the series must also accommodate all
 requested segments. These constraints matter when changing the defaults.
 
 See `?bcmlr` and `?bcmlr_model_select` for initialization, other prior settings,
@@ -250,17 +243,17 @@ and advanced options.
 
 ### Main outputs
 
-| Component | Contents |
-| --- | --- |
-| `num_cp` | Selected count; returned by model selection. |
-| `num_cp_dist` | Number of AUC-supported boundaries in each retained selection-stage draw. |
-| `probs_num_cp` | Named empirical proportions for counts `0:max_num_cp`. |
-| `max_cps` | Marginal changepoint modes from the initial upper-bound fit. |
-| `Kappa_mode` | Marginal posterior modes of changepoint locations; ties select the smaller index. |
-| `Kappa` | Posterior changepoint-location draws on the original observation scale. |
-| `Beta` | Posterior coefficient draws for interpreting adjacent segments. |
-| `P` | Posterior class-probability draws for the observations used in fitting. |
-| `Beta_mean`, `P_mean` | Corresponding posterior means. |
+| Component             | Contents                                                                          |
+|-----------------------|-----------------------------------------------------------------------------------|
+| `num_cp`              | Selected count; returned by model selection.                                      |
+| `num_cp_dist`         | Number of AUC-supported boundaries in each retained selection-stage draw.         |
+| `probs_num_cp`        | Named empirical proportions for counts `0:max_num_cp`.                            |
+| `max_cps`             | Marginal changepoint modes from the initial upper-bound fit.                      |
+| `Kappa_mode`          | Marginal posterior modes of changepoint locations; ties select the smaller index. |
+| `Kappa`               | Posterior changepoint-location draws on the original observation scale.           |
+| `Beta`                | Posterior coefficient draws for interpreting adjacent segments.                   |
+| `P`                   | Posterior class-probability draws for the observations used in fitting.           |
+| `Beta_mean`, `P_mean` | Corresponding posterior means.                                                    |
 
 When `num_cp = 0`, only the first four selection summaries are returned.
 Conditional output is returned by `bcmlr()` and by the positive-count refit.
@@ -269,11 +262,11 @@ A changepoint index identifies the last observation in the preceding segment.
 Let M be the number of retained draws, p the number of covariates, N the number
 of fitted observations, and K the positive number of changepoints.
 
-| Component | One changepoint | Multiple changepoints |
-| --- | --- | --- |
-| `Kappa` | Length-M vector | M-by-K matrix |
-| `Beta` | M-by-p matrix | M-by-p-by-(K+1) array |
-| `P` | M-by-N matrix of second-segment probabilities | M-by-N-by-(K+1) array |
+| Component | One changepoint                               | Multiple changepoints |
+|-----------|-----------------------------------------------|-----------------------|
+| `Kappa`   | Length-M vector                               | M-by-K matrix         |
+| `Beta`    | M-by-p matrix                                 | M-by-p-by-(K+1) array |
+| `P`       | M-by-N matrix of second-segment probabilities | M-by-N-by-(K+1) array |
 
 For one changepoint, the first segment is the zero reference class, so the
 coefficient matrix is the later-minus-earlier contrast. For multiple
@@ -288,16 +281,16 @@ a direct fit with `thinning = 1` for the log-probability plots below.
 
 The plotting functions summarize complementary aspects of the analysis:
 
-| Question | Function |
-| --- | --- |
-| How uncertain is the number of changepoints? | `plot_histogram()` |
-| Where are the changepoints, and how uncertain are their locations? | `plot_changepoints()` or its helper `plot_netstats_cp_cis()` |
-| Which covariate coefficients change? | `plot_beta_diff_CIs()` |
-| How do fitted log probabilities differ between neighboring segments? | `plot_log_prob_diff()` |
+| Question                                                             | Function                                                     |
+|----------------------------------------------------------------------|--------------------------------------------------------------|
+| How uncertain is the number of changepoints?                         | `plot_histogram()`                                           |
+| Where are the changepoints, and how uncertain are their locations?   | `plot_changepoints()` or its helper `plot_netstats_cp_cis()` |
+| Which covariate coefficients change?                                 | `plot_beta_diff_CIs()`                                       |
+| How do fitted log probabilities differ between neighboring segments? | `plot_log_prob_diff()`                                       |
 
 ### Number and locations of changepoints
 
-```{r example-11}
+``` r
 p_num_cp <- bcmlr::plot_histogram(fit$num_cp_dist, max_num = 10)
 print(p_num_cp)
 
@@ -318,7 +311,7 @@ list `other_cps`; the comparison panel requires `patchwork`.
 
 ### Coefficient and fitted-value differences
 
-```{r example-12}
+``` r
 if (fit$num_cp > 0) {
   p_beta <- bcmlr::plot_beta_diff_CIs(
     fit$Beta, coef_labels = colnames(X), ci_level = 0.95
@@ -353,7 +346,7 @@ there is no `fixed_fit$num_cp` field or count histogram from that direct fit.
 These plots return ggplot objects, except that the optional competing-method
 panel returns a patchwork object. Save a plot with:
 
-```{r example-13}
+``` r
 if (fit$num_cp > 0) {
   ggplot2::ggsave("DJIA-log-probability-differences.pdf", p_log,
                 width = 10, height = 3.8)
@@ -363,7 +356,7 @@ if (fit$num_cp > 0) {
 To combine the coefficient and fitted-value plots, install the suggested
 package `patchwork` if needed:
 
-```{r example-14}
+``` r
 if (fit$num_cp > 0) {
   combined <- patchwork::wrap_plots(p_beta, p_log, ncol = 1) +
     patchwork::plot_annotation(tag_levels = "a")
