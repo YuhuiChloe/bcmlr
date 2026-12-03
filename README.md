@@ -1,312 +1,402 @@
 # bcmlr
 
-Generalized Bayesian multiple changepoint analysis with multinomial log loss.
-`bcmlr` fits a specified number of changepoints; `bcmlr_model_select` selects a
-count using held-out AUC confidence limits and refits the full series. Posterior
-summaries describe changepoint locations and the covariates distinguishing
-neighboring segments.
+## When did the series change, and what changed with it?
 
-**Development version.** This package corrects substantive defects in the
-original scripts. Existing paper results have not been revalidated with these
-corrections. See [AUDIT.md](AUDIT.md) for evidence and numerical implications,
-and [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) for release decisions. The
-original scripts are retained in `legacy/`, outside the installed package.
+`bcmlr` is R software for detecting and interpreting changepoints in univariate
+or multivariate series. It implements generalized Bayesian multiple changepoint
+analysis with multinomial log loss. Posterior summaries describe the locations
+of changes and the covariates distinguishing neighboring segments.
+
+- **Detect changes:** Fit a specified number of changepoints or select the number
+  using held-out AUC confidence intervals.
+- **Quantify uncertainty:** Examine uncertainty in the number and locations of
+  changepoints, together with posterior coefficient summaries.
+- **Interpret changes:** Examine coefficient and fitted log-probability
+  differences between neighboring segments.
+
+> **Status:** R package in development. The current sampler includes corrections
+> to earlier research scripts, so results from older runs may differ. Record the
+> package commit and analysis settings when reporting results.
 
 ## Installation
 
-Install `bcmlr` directly from GitHub:
+The package requires R 4.1.0 or later. Install it from GitHub:
 
-```r
-# Install remotes if needed
+```{r example-01}
 if (!requireNamespace("remotes", quietly = TRUE)) {
   install.packages("remotes")
 }
-
-# Install bcmlr and its required dependencies
 remotes::install_github(
   "YuhuiChloe/bcmlr",
   dependencies = NA,
   upgrade = "never"
 )
-
-# Load the package
 library(bcmlr)
 ```
-
-No manual download of the repository is required.
 
 ### Installation troubleshooting
 
 If `remotes::install_github()` fails with **HTTP error 401: Bad credentials**,
-R may be using an invalid or expired GitHub personal access token saved on
-your computer. Try either solution below.
+GitHub has rejected the authentication credentials sent by the installation
+request. A common cause is an invalid, expired, or revoked personal access
+token (PAT) saved in the user's R/Git environment. This error occurs before
+the package is downloaded and compiled; changing the package's R
+functions will not resolve it.
+
+`bcmlr` is public. Users can either update their saved credentials or
+install from the public ZIP archive without a token.
 
 #### Option 1: Replace the saved token
 
-[Generate a new token in your own GitHub account](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens),
-then run:
+[Create a new token in your own GitHub account](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens),
+then run these commands in an interactive R session:
 
-```r
-install.packages("gitcreds")  # Only if not already installed
-gitcreds::gitcreds_set()
+```{r example-02}
+if (!requireNamespace("gitcreds", quietly = TRUE)) {
+  install.packages("gitcreds")
+}
+gitcreds::gitcreds_set(url = "https://github.com")
 ```
 
-Choose **Replace these credentials** and enter the new token when prompted.
-Then retry installation:
+Choose **Replace these credentials** if prompted, and enter the new token.
+This updates the saved GitHub credential, which may also be used by other
+GitHub tools on your computer. Enter the token only at the prompt; do not
+put it in example scripts, README files, or issue reports. `gitcreds` requires
+Git to be installed.
 
-```r
+If you previously defined `GITHUB_PAT` or `GITHUB_TOKEN` in `.Renviron` or
+another startup file, remove or update the obsolete entry there as well.
+Otherwise, R may continue to use that token instead of the replacement in
+the credential store. These commands show only whether the variables are
+set and then clear them for the current R session:
+
+```{r example-03}
+nzchar(Sys.getenv(c("GITHUB_PAT", "GITHUB_TOKEN")))
+Sys.unsetenv(c("GITHUB_PAT", "GITHUB_TOKEN"))
+```
+
+`Sys.unsetenv()` does not edit startup files. After correcting any saved
+settings, restart R/RStudio and retry installation:
+
+```{r example-04}
 remotes::install_github(
   "YuhuiChloe/bcmlr",
   dependencies = NA,
+  force = TRUE,
   upgrade = "never"
 )
 ```
+
+See the [gitcreds documentation](https://gitcreds.r-lib.org/reference/gitcreds_get.html)
+for details about credential storage and environment variables.
 
 #### Option 2: Install from the public ZIP archive
 
-This method avoids using the saved GitHub credential:
+This method downloads the source archive directly and avoids the GitHub API
+authentication used by `install_github()`:
 
-```r
+```{r example-05}
 remotes::install_url(
   "https://github.com/YuhuiChloe/bcmlr/archive/refs/heads/main.zip",
   dependencies = NA,
+  force = TRUE,
   upgrade = "never"
 )
 ```
 
-GitHub generates this ZIP automatically from the `main` branch. R downloads
-and extracts it into temporary storage, then installs the package.
-No manual ZIP download is required.
+GitHub generates this ZIP from the `main` branch. R downloads and extracts
+it into temporary storage, then builds and installs the package. No manual
+download or token is required for this route, and the stored credentials
+are not changed.
 
-After either installation succeeds, load the package:
+If R cannot download the archive, [download the ZIP in your browser](https://github.com/YuhuiChloe/bcmlr/archive/refs/heads/main.zip),
+then run the following and select the downloaded ZIP:
 
-```r
+```{r example-06}
+remotes::install_local(
+  file.choose(),
+  dependencies = NA,
+  force = TRUE,
+  upgrade = "never"
+)
+```
+
+After either installation succeeds, load the package and its prepared data:
+
+```{r example-07}
 library(bcmlr)
+data("DJIA_networks", package = "bcmlr")
+dim(DJIA_networks$net_stats)  # 158 3
 ```
 
-To check the installed package location and the current R session's
-temporary directory:
+## Input data
 
-```r
-# Installed package location
-find.package("bcmlr")
+Supply a finite numeric matrix with observations in chronological rows and
+covariates in columns. Use a one-column matrix for a univariate series. This
+format works with both fitting functions; `bcmlr()` also accepts a numeric
+vector. Convert categorical covariates to numeric indicator columns first.
 
-# Temporary download directory
-tempdir()
+The fitting functions center and standardize the columns internally; no
+intercept is added. During selection, training means and sample standard
+deviations are applied to both training and held-out observations. The full-data
+refit uses full-series moments. Constant columns are centered to zero.
+
+### The prepared DJIA dataset
+
+The DJIA application uses 158 weekly network-statistic observations from
+negative-correlation networks on 29 stocks, labelled from January 1, 2007
+through January 4, 2010. Load the original counts and aligned dates with:
+
+```{r example-08}
+data("DJIA_networks", package = "bcmlr")
+X <- DJIA_networks$net_stats
+date_list <- DJIA_networks$date_list
+
+dim(X)             # 158 3
+colnames(X)        # "Edges" "Triangles" "Homophily"
+length(date_list)  # 158
 ```
 
-Temporary installation files may already have been removed. The installed
-package remains available through `library(bcmlr)`.
+| Component | Contents |
+| --- | --- |
+| `net_stats` | A numeric 158-by-3 matrix of original counts, ordered chronologically. |
+| `date_list` | A Date vector with one weekly label per row of `net_stats`. |
 
+The columns count undirected edges, triangles, and edges joining stocks with
+the same risk-orientation label. Each network uses four consecutive weekly
+return rows, with edges defined by strictly negative correlations. A stock is
+labelled H if its cumulative degree across all 158 networks is strictly above
+the median; all other stocks are labelled M. Homophily counts within-label
+edges for both groups.
 
-## Load the DJIA example
+The underlying returns are `DJIA` in the [ecp package](https://CRAN.R-project.org/package=ecp).
+The original construction uses source rows `i:(i + 3)` and labels the network
+with `dates[i]`. Because the source dates are reverse chronological, these
+windows extend toward earlier dates. The prepared statistic series is ordered
+chronologically and preserves those labels. See `?DJIA_networks` and
+[data-raw/DJIA.R](data-raw/DJIA.R) for details.
 
-```r
-djia <- load_djia()
-X <- djia$net_stats
-dates <- djia$dates
-dim(X) # 158 observations by 3 network statistics
-colnames(X) # Edges, Triangles, Homophily
+## Fit the method
+
+The following examples use the DJIA statistic matrix `X` loaded above.
+Choose either a specified-count fit or automatic selection.
+
+### A specified number of changepoints
+
+Use `bcmlr()` when the number of changepoints is specified. For example,
+fit three changepoints:
+
+```{r example-09}
+set.seed(2026)
+fixed_fit <- bcmlr::bcmlr(data = X, num_CP = 3, min_size = 10)
+date_list[fixed_fit$Kappa_mode]
 ```
 
-The small RDS from the original repository is included with the package. It
-contains network statistics, not adjacency matrices or posterior draws. The
-158 networks represent four-week rolling windows of weekly returns for
-29 stocks, with weekly date labels from January 1, 2007 through January 4,
-2010. Negative correlations indicate edges. Homophily counts edges whose stocks
-share the risk-orientation label defined by their cumulative degrees.
+`num_CP` must be positive. The returned locations are observation indices;
+indexing `date_list` maps them to the associated dates.
 
-The original `ecp::DJIA` dates are reverse chronological. The construction uses
-rows `i:(i+3)` in that native order and labels the network with `dates[i]`, just
-as the original analysis does. Thus these windows extend toward earlier dates
-in the source; the output network series itself is ordered chronologically.
+### An unknown number of changepoints
 
-The construction follows [Kei et al. (2025)](https://github.com/allenkei/CPDstergm_demo)
-using `DJIA` from the [ecp package](https://cran.r-project.org/package=ecp).
-To reconstruct the networks and statistics:
+Use `bcmlr_model_select()` when the number is unknown. Here, `max_num_cp = 10`
+sets the initial number fitted for selection, not the final number returned:
 
-```r
-install.packages("ecp")
-rebuilt <- prepare_djia()
-stopifnot(isTRUE(all.equal(unname(rebuilt$net_stats), unname(X))))
-length(rebuilt$networks) # 158
-dim(rebuilt$networks[[1]]) # 29 by 29
+```{r example-10}
+set.seed(2026)
+fit <- bcmlr::bcmlr_model_select(data = X, max_num_cp = 10, min_size = 10)
+fit$num_cp
+fit$probs_num_cp
 ```
 
-`prepare_djia()` checks that every window is available and rejects undefined
-correlations. Its direct edge, triangle, and homophily counts implement the same
-undirected statistics as the original `ergm` formulas.
+The procedure selects the modal number of fitted boundaries supported by
+held-out AUC comparisons. A positive selected count triggers an automatic
+refit to the full series. If zero is selected, only selection summaries are
+returned, and conditional location and interpretation plots should be skipped.
 
-## Select the number of changepoints
+Both calls use the default 5,000 MCMC iterations and discard the first 2,500.
+Other arguments use their defaults. See
+[DJIA_example.R](Simulations_RealApp/DJIA_example.R) for the longer application
+runs and plotting workflow.
 
-```r
-set.seed(20261009)
-selection <- bcmlr_model_select(
-  X, max_num_cp = 10, min_size = 10,
-  num_iter = 15000, num_warmup = 10000,
-  print_progress = TRUE
-)
-selection$num_cp
-selection$probs_num_cp
-plot_histogram(selection)
+### Main arguments
+
+The examples above specify only the data, changepoint count or selection limit,
+and segment-length setting. These are the main options you may want to adjust:
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `data` | Required | Numeric observations in rows and covariates in columns. |
+| `num_CP` | Required for `bcmlr()` | Specified positive number of changepoints. |
+| `max_num_cp` | `5` | Initial count and upper limit for `bcmlr_model_select()`. |
+| `min_size` | `30` | Segment-length bound; every fitting segment must be longer than the working bound. |
+| `num_iter`, `num_warmup` | `5000`, `2500` | Total MCMC iterations and initial iterations discarded, for each fitting stage. |
+| `prior_beta` | `"Gaussian"` | Coefficient prior; `"horseshoe"` is also available. |
+| `thinning` | `1` for `bcmlr()`; `5` for selection | Observation holdout spacing, not thinning of posterior draws. |
+| `alpha_f`, `threshold` | `0.1`, `0.5` | Selection uses 90% AUC intervals by default and requires the lower bound to exceed 0.5. |
+
+With holdout spacing k > 1, the working segment bound is
+`round(min_size * (1 - 1/k))` on the training series. Selection requires
+k >= 2 and `min_size >= 2 * thinning`; the series must also accommodate all
+requested segments. These constraints matter when changing the defaults.
+
+See `?bcmlr` and `?bcmlr_model_select` for initialization, other prior settings,
+and advanced options.
+
+### Main outputs
+
+| Component | Contents |
+| --- | --- |
+| `num_cp` | Selected count; returned by model selection. |
+| `num_cp_dist` | Number of AUC-supported boundaries in each retained selection-stage draw. |
+| `probs_num_cp` | Named empirical proportions for counts `0:max_num_cp`. |
+| `max_cps` | Marginal changepoint modes from the initial upper-bound fit. |
+| `Kappa_mode` | Marginal posterior modes of changepoint locations; ties select the smaller index. |
+| `Kappa` | Posterior changepoint-location draws on the original observation scale. |
+| `Beta` | Posterior coefficient draws for interpreting adjacent segments. |
+| `P` | Posterior class-probability draws for the observations used in fitting. |
+| `Beta_mean`, `P_mean` | Corresponding posterior means. |
+
+When `num_cp = 0`, only the first four selection summaries are returned.
+Conditional output is returned by `bcmlr()` and by the positive-count refit.
+A changepoint index identifies the last observation in the preceding segment.
+
+Let M be the number of retained draws, p the number of covariates, N the number
+of fitted observations, and K the positive number of changepoints.
+
+| Component | One changepoint | Multiple changepoints |
+| --- | --- | --- |
+| `Kappa` | Length-M vector | M-by-K matrix |
+| `Beta` | M-by-p matrix | M-by-p-by-(K+1) array |
+| `P` | M-by-N matrix of second-segment probabilities | M-by-N-by-(K+1) array |
+
+For one changepoint, the first segment is the zero reference class, so the
+coefficient matrix is the later-minus-earlier contrast. For multiple
+changepoints, the last segment is the zero reference class. The plotting
+functions accept both current formats without manual sign conversion.
+
+In a direct fit with `thinning > 1`, `P` covers training rows only while
+`Kappa` uses original-series indices. Use the full-data selection refit or
+a direct fit with `thinning = 1` for the log-probability plots below.
+
+## What changed, and how certain are we?
+
+The plotting functions summarize complementary aspects of the analysis:
+
+| Question | Function |
+| --- | --- |
+| How uncertain is the number of changepoints? | `plot_histogram()` |
+| Where are the changepoints, and how uncertain are their locations? | `plot_changepoints()` or its helper `plot_netstats_cp_cis()` |
+| Which covariate coefficients change? | `plot_beta_diff_CIs()` |
+| How do fitted log probabilities differ between neighboring segments? | `plot_log_prob_diff()` |
+
+### Number and locations of changepoints
+
+```{r example-11}
+p_num_cp <- bcmlr::plot_histogram(fit$num_cp_dist, max_num = 10)
+print(p_num_cp)
+
+if (fit$num_cp > 0) {
+  print(date_list[fit$Kappa_mode])
+  p_cp <- bcmlr::plot_changepoints(
+    fit$Kappa, X = X, dates = date_list,
+    kappa_mode = fit$Kappa_mode
+  )
+  print(p_cp)
+}
 ```
 
-These use the DJIA settings in the paper: Gaussian coefficient prior with
-covariance `3 * I`, AUC confidence level 90%, threshold 0.5, and every fifth
-observation held out. The default `alpha_f = 0.1` preserves the historical code
-and DJIA settings; the methods text states a general default of 0.05. Specify
-`alpha_f = 0.05` for 95% AUC confidence intervals. `thinning` denotes observation
-holdout spacing, **not** thinning of the MCMC draws.
+The location plot overlays the original series with changepoint modes and
+95% credible intervals. The wrapper accepts either `X` or its alias `S`;
+supply only one. Optional competitor estimates go in the named
+list `other_cps`; the comparison panel requires `patchwork`.
 
-The histogram corresponds to the quantity displayed in paper Figure 2: the
-number of fitted changepoints supported by the AUC criterion in each posterior
-draw. It is not a reversible-jump posterior distribution over different models.
-The returned fit already refits all observations with the modal count, including
-a valid one-segment fit when that count is zero.
+### Coefficient and fitted-value differences
 
-## Fit a specified number of changepoints
-
-For an analysis using the selected count, the refit is already in `selection`.
-The paper conditions its DJIA interpretation on three changepoints. To make the
-same conditioning choice explicitly:
-
-```r
-set.seed(20261010)
-fit <- bcmlr(
-  X, num_CP = 3, min_size = 10,
-  num_iter = 15000, num_warmup = 10000,
-  print_progress = TRUE
-)
-dates[fit$Kappa_mode]
+```{r example-12}
+if (fit$num_cp > 0) {
+  p_beta <- bcmlr::plot_beta_diff_CIs(
+    fit$Beta, coef_labels = colnames(X), ci_level = 0.95
+  )
+  p_log <- bcmlr::plot_log_prob_diff(fit$P, fit$Kappa_mode)
+  print(p_beta)
+  print(p_log)
+}
 ```
 
-The seeds above are new workflow seeds, not the seeds of the published analysis.
-The corrected sampler may select another count or estimate different locations.
-The saved historical posterior draws and original RNG state were not supplied,
-so exact reproduction of the printed figures is not claimed.
+The coefficient plot shows posterior means and 95% credible intervals for
+`beta_next - beta_current`, calculated within each draw. The fitted-value
+plot similarly summarizes `log(q_next) - log(q_current)`, which equals the
+standardized covariate vector multiplied by that coefficient difference.
+It does not take the log ratio of posterior mean probabilities.
 
-## Plot the DJIA posterior summaries
+Each log-probability panel covers the two neighboring segments defined by
+the supplied changepoint modes; its bands are 95% pointwise credible intervals.
+Add `dates = date_list` for a date axis. The boundaries must be strictly
+increasing; if marginal modes fail this condition, supply a valid joint
+changepoint draw. Zero class probabilities produce infinite log differences;
+see `?plot_log_prob_diff` before explicitly opting into approximate clipping.
 
-All plotting functions return `ggplot` objects and their numerical summaries
-are accessible through `$data`.
+The intervals condition on the fitted count. If several counts receive
+substantial support, repeat the conditional analysis with `bcmlr()` for the
+positive counts of interest. For the fixed-count example above, use
+`fixed_fit` directly in the location, coefficient, and log-probability calls;
+there is no `fixed_fit$num_cp` field or count histogram from that direct fit.
 
-```r
-# Figure 1: observed statistics, changepoint modes and 95% credible intervals
-p1 <- plot_changepoints(fit, dates = dates)
+### Save or combine plots
 
-# Figure 2: supported changepoint counts from the selection stage
-p2 <- plot_histogram(selection)
+These plots return ggplot objects, except that the optional competing-method
+panel returns a patchwork object. Save a plot with:
 
-# Figure 3: neighboring coefficient differences
-p3 <- plot_beta_diff_CIs(fit)
-
-# Figure 4: posterior log-probability differences and pointwise 95% intervals
-p4 <- plot_log_prob_diff(fit)
-
-print(p1)
-print(p2)
-print(p3)
-print(p4)
-ggplot2::ggsave("DJIA-log-probability-differences.pdf", p4,
-                width = 10, height = 3.5)
+```{r example-13}
+if (fit$num_cp > 0) {
+  ggplot2::ggsave("DJIA-log-probability-differences.pdf", p_log,
+                width = 10, height = 3.8)
+}
 ```
 
-The fourth plot computes `x_i^T (beta_next - beta_current)` for every retained
-draw, using the stored standardized covariates. This is exactly the difference
-between the two log classifier probabilities. Its posterior mean is generally
-different from the log ratio of posterior mean probabilities. Each panel uses
-the two neighboring segments determined by the supplied changepoint point
-estimates. The bands are pointwise credible intervals.
+To combine the coefficient and fitted-value plots, install the suggested
+package `patchwork` if needed:
 
-The coefficient and log-probability panels can also be combined:
-
-```r
-install.packages("patchwork")
-patchwork::wrap_plots(p3, p4, ncol = 1) +
-  patchwork::plot_annotation(tag_levels = "a")
+```{r example-14}
+if (fit$num_cp > 0) {
+  combined <- patchwork::wrap_plots(p_beta, p_log, ncol = 1) +
+    patchwork::plot_annotation(tag_levels = "a")
+  print(combined)
+}
 ```
 
-Every interval conditions on the fitted count. If the count distribution is
-diffuse, refit the plausible counts separately and compare them, as discussed
-in the paper. The interpretation functions report that no contrasts exist for
-a zero-changepoint fit; `plot_changepoints()` still displays the observed series.
+## Reproduce the DJIA application
 
-## Main arguments
+See [DJIA_example.R](Simulations_RealApp/DJIA_example.R) for the fitting and
+plotting workflow, and [data-raw/DJIA.R](data-raw/DJIA.R) for preparation.
+The latter packages the supplied statistic counts with their dates and can
+reconstruct the counts from `ecp::DJIA` for comparison. Run it from the
+repository root when rebuilding the packaged dataset.
 
-| Argument | Meaning and default |
-|---|---|
-| `data` | Numeric observations in rows; vector, matrix or numeric data frame |
-| `num_CP` | Fixed nonnegative count for `bcmlr` |
-| `max_num_cp` | Upper bound for selection; 5 |
-| `init` | `"even"`; also validated numeric boundaries or optional external methods |
-| `prior_beta` | `"Gaussian"` or `"horseshoe"`; Gaussian by default |
-| `prior_kappa` | Segment-length prior (`"default"`) or a joint prior mass function |
-| `sd_beta` | Gaussian **variance**; 3, despite its historical name |
-| `min_size` | Minimum segment length in original observations; 30 |
-| `thinning` | Holdout spacing; 1 for fixed-count fits, 5 for selection |
-| `alpha_f` | AUC confidence-interval error probability; 0.1 |
-| `threshold` | Lower AUC confidence-limit cutoff; 0.5 |
-| `num_iter`, `num_warmup` | Total iterations and discarded warmup; 5000 and 2500 |
-| `store_prob` | Store probability draws; TRUE |
+Record the data version, preprocessing convention, package commit, random
+seed, MCMC settings, and `sessionInfo()`. Assess convergence before interpreting
+posterior summaries. A seed alone does not guarantee identical results across
+software versions, and the examples do not assert exact reproduction of the
+historical figures.
 
-For DeLong intervals, selection requires `min_size >= 2 * thinning`. Both
-classes must contain at least two held-out observations. Original-series
-boundaries are restricted to training indices during selection, then unrestricted
-in the full-data refit. Some tightly packed boundary configurations may therefore
-be infeasible on the selection grid even if the simple total-length check passes.
+## Citation, related work, and license
 
-## Returned objects and compatibility
+Wang, Y., Thomas, A. M., and Jauch, M. (2026).
+*A generalized Bayesian approach to multiple changepoint analysis*.
+[arXiv:2603.25668](https://arxiv.org/abs/2603.25668).
 
-Let `S = num_iter - num_warmup`, `p` be the number of covariates, and
-`J = num_CP + 1`.
+For the installed software's citation, run `citation("bcmlr")`. For analyses
+of adjacency-matrix sequences, see the companion
+[bcmlrNET package](https://github.com/YuhuiChloe/bcmlrNET).
 
-| Field | Shape or meaning |
-|---|---|
-| `Kappa` | `S x num_CP` draws, on the original time scale |
-| `Kappa_mode` | Marginal posterior modes; ties choose the smaller index |
-| `Beta` | `S x p x J`; the final class is zero |
-| `P` | `S x N x J`, including held-out rows; optional |
-| `Beta_mean`, `P_mean` | Posterior means; `P_mean` is optional |
-| `data`, `X`, `center`, `scale` | Raw and standardized data and preprocessing |
-| `num_cp_dist`, `probs_num_cp` | Selection counts and their empirical probabilities |
-| `selection_AUC`, `max_cps` | AUC lower limits and upper-bound fit modes |
+The DJIA construction follows the
+[Kei et al. workflow](https://github.com/allenkei/CPDstergm_demo/blob/main/experiment_real.R)
+using returns from `ecp`. Credit source data and comparison methods separately.
+The software is licensed under GPL-3, as declared in [DESCRIPTION](DESCRIPTION);
+see [LICENSE](LICENSE).
 
-Single-changepoint output now follows the same convention as multiple-change
-output. The original binary script instead stored a coefficient for the later
-class against a zero earlier class. To reuse that old coefficient matrix, make
-the sign conversion explicit:
+## Questions and issues
 
-```r
-# Only for a legacy ONE-changepoint result:
-B_old <- as.matrix(old_fit$Beta)
-B <- array(0, c(nrow(B_old), ncol(B_old), 2))
-B[, , 1] <- -B_old
-plot_beta_diff_CIs(B)
-```
-
-For a historical full-data multiple-changepoint fit with array-valued `Beta`:
-
-```r
-plot_changepoints(old_fit$Kappa, S = X, dates = dates,
-                  kappa_mode = old_fit$Kappa_mode)
-plot_beta_diff_CIs(old_fit$Beta, coef_names = colnames(X))
-# Valid only if the historical fit standardized ALL rows of X with scale():
-plot_log_prob_diff(old_fit, X = scale(X))
-```
-
-For a historical holdout fit, reconstruct the training-only centering and
-scaling instead. Do not pass raw statistics to `plot_log_prob_diff(X = ...)`.
-Marginal modes need not form a valid joint partition. The log-difference plot
-requires ordered boundaries and lets you supply a representative joint draw
-explicitly via `kappa_mode` if necessary.
-
-
-## Citation
-
-Wang, Y., Thomas, A. M., and Jauch, M. (2026). *A generalized Bayesian approach
-to multiple changepoint analysis*. Manuscript dated March 12, 2026.
-
-See `citation("bcmlr")`. Bibliographic publication details should be updated
-when available. The upstream repository had no license at the audited revision;
-a release license and data redistribution permissions remain to be confirmed.
-
+Report problems through [GitHub Issues](https://github.com/YuhuiChloe/bcmlr/issues).
+Include a minimal example, the error message, the package version or commit,
+and the output of `sessionInfo()`. Function help pages describe additional
+arguments and output details.
