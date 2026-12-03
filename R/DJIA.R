@@ -1,6 +1,6 @@
 #' Weekly DJIA negative-correlation network statistics
 #'
-#' Prepared inputs for the DJIA application in Chapter 4 of the dissertation.
+#' Prepared inputs for the DJIA network application.
 #' The series contains 158 observations from negative-correlation networks on
 #' 29 stocks, labelled weekly from January 1, 2007 through January 4, 2010.
 #'
@@ -31,8 +31,8 @@
 #'   chronologically. Labels are preserved without shifting the windows.
 #'
 #'   The documentation filename is \code{R/DJIA.R}; the dataset object remains
-#'   \code{DJIA_networks} to preserve the loading call in Chapter 4 and avoid
-#'   confusion with the stock-return dataset \code{ecp::DJIA}.
+#'   \code{DJIA_networks} to avoid confusion with the stock-return dataset
+#'   \code{ecp::DJIA}.
 #' @source Yuhui Wang's supplied \code{DJIA_net_stats_matrix.rds} and DJIA
 #'   network-preparation script. The underlying stock-return data are
 #'   \code{DJIA} in the ecp package:
