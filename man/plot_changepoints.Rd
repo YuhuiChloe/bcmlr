@@ -2,7 +2,7 @@
 % Please edit documentation in R/plot_changepoints.R
 \name{plot_changepoints}
 \alias{plot_changepoints}
-\title{Plot changepoints using the dissertation's argument order}
+\title{Plot observed series with changepoint estimates and credible intervals}
 \usage{
 plot_changepoints(kappa, S = NULL, dates, X = NULL, ...)
 }
@@ -14,7 +14,7 @@ matrix with draws in rows and changepoints in columns.}
 
 \item{dates}{Date vector aligned with the rows of \code{S}.}
 
-\item{X}{Alias for S used in the bcmlr dissertation example. Supply only
+\item{X}{Alias for S containing the observed series. Supply only
 one of X and S.}
 
 \item{...}{Other arguments passed to \code{\link[=plot_netstats_cp_cis]{plot_netstats_cp_cis()}}, including
